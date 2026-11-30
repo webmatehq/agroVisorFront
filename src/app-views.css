@@ -183,7 +183,9 @@
 }
 
 /* ---------- Painted NDVI layer ---------- */
-.parcel-map-shell { position: relative; }
+.parcel-map-shell { position: relative; isolation: isolate; overflow: hidden; }
+/* Opaque base tiles: blend the anti-aliased tile edges so no hairline seams show at fractional zoom levels or browser zoom. */
+.base-tiles .leaflet-tile { mix-blend-mode: plus-lighter; }
 .map-probe { position: absolute; z-index: 500; transform: translate(14px, -50%); pointer-events: none; padding: 6px 10px; border-radius: 10px; background: rgba(13, 31, 25, .9); color: #fff; font-size: 13px; font-weight: 650; white-space: nowrap; font-variant-numeric: tabular-nums; box-shadow: var(--shadow-sm); }
 .nv-legend { display: grid; gap: 6px; }
 .nv-legend-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
