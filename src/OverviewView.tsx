@@ -4,7 +4,9 @@ import { NavLink } from 'react-router-dom';
 import { api, list } from './api';
 import { ParcelMap } from './Map';
 import { ArrowRight, Info, NotebookSymbol, TrendDown, TrendUp } from './Icons';
-import { classOf, dateLabel, n3, quality, usable } from './NdviView';
+import { dateLabel, n3, quality, usable } from './NdviView';
+import { classOf, legendGradient } from './ndvi';
+import { useNdviLayer } from './useNdviLayer';
 import { weatherKind, workWindow, type Day } from './WeatherView';
 
 export const laborLabels: Record<string, string> = {
@@ -21,6 +23,9 @@ export function OverviewView({ farm, parcel }: { farm?: any; parcel?: any }) {
   const ndvi = useQuery({ queryKey: ['dashboard-ndvi', id], queryFn: () => api(`/parcels/${id}/ndvi`), enabled: !!id });
   const weather = useQuery({ queryKey: ['weather', id, 0], queryFn: () => api(`/parcels/${id}/weather?past_days=0`), enabled: !!id });
   const events = useQuery({ queryKey: ['dashboard-events', id], queryFn: () => api(`/events?parcel_id=${id}&limit=4`), enabled: !!id });
+  const observationsAll = list(ndvi.data);
+  const firstUsable = observationsAll.find(usable);
+  const ndviLayer = useNdviLayer(firstUsable, parcel?.geometry_geojson, 'absolute');
 
   if (!id) return <section className="card av-empty"><h2>Elige o crea una parcela</h2><p>Selecciona una parcela en la barra superior o créala en <NavLink to="/gestion">Fincas y parcelas</NavLink>.</p></section>;
 
@@ -30,7 +35,8 @@ export function OverviewView({ farm, parcel }: { farm?: any; parcel?: any }) {
   const mean = obs?.ndvi_mean != null ? Number(obs.ndvi_mean) : null;
   const cls = mean != null ? classOf(mean) : null;
   const delta = mean != null && prev?.ndvi_mean != null ? mean - Number(prev.ndvi_mean) : null;
-  const image = layer === 'ndvi' ? obs?.ndvi_raster_url : obs?.raster_url;
+  const rgbOverlay = obs?.raster_url && obs?.bounds ? { url: obs.raster_url, bounds: [[obs.bounds[1], obs.bounds[0]], [obs.bounds[3], obs.bounds[2]]] } : undefined;
+  const mapOverlay = layer === 'ndvi' ? ndviLayer.overlay : rgbOverlay;
 
   const payload = weather.data?.data?.payload, daily = payload?.daily, today = payload?.current?.time?.slice(0, 10);
   const days: Day[] = (daily?.time || []).map((date: string, i: number) => ({
@@ -97,8 +103,8 @@ export function OverviewView({ farm, parcel }: { farm?: any; parcel?: any }) {
           </div>
           <span className="av-label">{obs ? `Imagen del ${dateLabel(obs.from_date, true)}` : 'Sin imagen del satélite'}</span>
         </div>
-        <ParcelMap geometry={parcel.geometry_geojson} overlay={image && obs?.bounds ? { url: image, bounds: [[obs.bounds[1], obs.bounds[0]], [obs.bounds[3], obs.bounds[2]]] } : undefined} />
-        {layer === 'ndvi' && image && <div className="nv-legend"><span className="nv-ramp" /><span className="nv-legend-labels"><span>Menos vigor</span><span>Más vigor</span></span></div>}
+        <ParcelMap geometry={parcel.geometry_geojson} overlay={mapOverlay} probe={layer === 'ndvi' ? ndviLayer.probe : undefined} />
+        {layer === 'ndvi' && mapOverlay && <div className="nv-legend"><span className="nv-ramp" style={{ background: legendGradient }} /><span className="nv-legend-labels"><span>Menos vigor</span><span>Más vigor</span></span></div>}
       </article>
 
       <article className="card ov-side">

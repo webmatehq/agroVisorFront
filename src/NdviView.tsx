@@ -3,6 +3,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, list } from './api';
 import { ParcelMap } from './Map';
 import { Info, Refresh, TrendDown, TrendUp } from './Icons';
+import { classes, classOf, legendGradient, ABS_MIN, ABS_MAX } from './ndvi';
+import { useNdviLayer } from './useNdviLayer';
 
 type Obs = {
   id: string; from_date: string; to_date: string; quality: string;
@@ -11,15 +13,7 @@ type Obs = {
   ndvi_raster_url?: string | null; raster_url?: string | null; bounds?: number[] | null;
 };
 
-/** Plain-language vigor classes over NDVI. Orientative; colors match the map ramp. */
-export const classes = [
-  { key: 'bare', label: 'Suelo o vegetación escasa', short: 'Escasa', from: -1, to: 0.2, color: '#a4143c' },
-  { key: 'low', label: 'Vigor bajo', short: 'Bajo', from: 0.2, to: 0.4, color: '#ffa21c' },
-  { key: 'mid', label: 'Vigor moderado', short: 'Moderado', from: 0.4, to: 0.6, color: '#c4d600' },
-  { key: 'high', label: 'Vigor alto', short: 'Alto', from: 0.6, to: 0.8, color: '#2fae6a' },
-  { key: 'top', label: 'Vigor muy alto', short: 'Muy alto', from: 0.8, to: 1.01, color: '#00734f' },
-];
-export const classOf = (v: number) => classes.find(c => v >= c.from && v < c.to) || classes[classes.length - 1];
+export { classes, classOf } from './ndvi';
 
 export const quality: Record<string, { label: string; tone: 'good' | 'caution' | 'bad' }> = {
   valid: { label: 'Imagen clara', tone: 'good' },
@@ -36,6 +30,7 @@ export function NdviView({ parcel, parcelName, geometry, latitude, writable }: {
   const q = useQueryClient();
   const [selected, setSelected] = useState('');
   const [layer, setLayer] = useState<'ndvi' | 'rgb'>('ndvi');
+  const [scaleMode, setScaleMode] = useState<'absolute' | 'relative'>('absolute');
   const [jobId, setJobId] = useState('');
   const [error, setError] = useState('');
   const [fromDate, setFromDate] = useState('');
@@ -60,6 +55,7 @@ export function NdviView({ parcel, parcelName, geometry, latitude, writable }: {
   const obs = observations.find(o => o.id === selected) || latestUsable || observations[0];
   const previous = obs ? observations.slice(observations.indexOf(obs) + 1).find(usable) : undefined;
   const busy = !!jobId && !['completed', 'failed', 'obsolete'].includes(job.data?.status);
+  const ndviLayer = useNdviLayer(obs, geometry, scaleMode);
 
   if (!parcel) return <section className="card av-empty">Selecciona una parcela en la barra superior para ver su desarrollo.</section>;
 
@@ -86,7 +82,9 @@ export function NdviView({ parcel, parcelName, geometry, latitude, writable }: {
   const cls = mean != null ? classOf(mean) : null;
   const delta = mean != null && previous?.ndvi_mean != null ? mean - Number(previous.ndvi_mean) : null;
   const q8 = quality[obs?.quality || ''] || { label: '—', tone: 'caution' as const };
-  const overlayUrl = layer === 'ndvi' ? obs?.ndvi_raster_url : obs?.raster_url;
+  const rgbOverlay = obs?.raster_url && obs?.bounds ? { url: obs.raster_url, bounds: [[obs.bounds[1], obs.bounds[0]], [obs.bounds[3], obs.bounds[2]]] } : undefined;
+  const mapOverlay = layer === 'ndvi' ? ndviLayer.overlay : rgbOverlay;
+  const fmt2 = (v: number) => v.toLocaleString('es', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   return <section className="av">
     <header className="av-head">
@@ -131,12 +129,23 @@ export function NdviView({ parcel, parcelName, geometry, latitude, writable }: {
             </div>
             <span className="av-label">{obs ? dateLabel(obs.from_date, true) : ''}</span>
           </div>
-          <ParcelMap geometry={geometry} overlay={overlayUrl && obs?.bounds ? { url: overlayUrl, bounds: [[obs.bounds[1], obs.bounds[0]], [obs.bounds[3], obs.bounds[2]]] } : undefined} />
-          {layer === 'ndvi' && <div className="nv-legend" aria-label="Leyenda del mapa">
-            <span className="nv-ramp" />
-            <span className="nv-legend-labels"><span>Menos vigor</span><span>Más vigor</span></span>
+          <ParcelMap geometry={geometry} overlay={mapOverlay} probe={layer === 'ndvi' ? ndviLayer.probe : undefined} />
+          {layer === 'ndvi' && ndviLayer.painted && ndviLayer.scale && <div className="nv-legend" aria-label="Leyenda del mapa">
+            <div className="nv-legend-top">
+              <div className="av-tabs av-tabs-sm" role="tablist" aria-label="Escala de colores">
+                <button type="button" role="tab" aria-selected={scaleMode === 'absolute'} onClick={() => setScaleMode('absolute')}>Escala fija</button>
+                <button type="button" role="tab" aria-selected={scaleMode === 'relative'} onClick={() => setScaleMode('relative')}>Resaltar diferencias</button>
+              </div>
+              <span className="av-label">Pasa el cursor por el mapa para ver el valor</span>
+            </div>
+            <span className="nv-ramp" style={{ background: legendGradient }} />
+            {scaleMode === 'absolute' ? <span className="nv-legend-ticks">
+              {classes.map(c => <span key={c.key} style={{ left: `${(Math.max(ABS_MIN, Math.min(ABS_MAX, (Math.max(c.from, -0.2) + Math.min(c.to, 1)) / 2)) - ABS_MIN) / (ABS_MAX - ABS_MIN) * 100}%` }}>{c.short}</span>)}
+            </span> : <span className="nv-legend-labels"><span>{fmt2(ndviLayer.scale.lo)} · menos vigor en esta parcela</span><span>{fmt2(ndviLayer.scale.hi)} · más vigor</span></span>}
+            {scaleMode === 'relative' && <p className="av-foot"><Info size={14} />Los colores se estiran al rango de esta parcela para que se vean sus zonas. Un rojo aquí no significa vigor bajo en términos absolutos.</p>}
           </div>}
-          {!overlayUrl && <p className="av-foot"><Info size={14} />No hay imagen para esta fecha (probablemente por nubes); se muestra solo el contorno.</p>}
+          {layer === 'ndvi' && ndviLayer.legacy && <p className="av-foot"><Info size={14} />Imagen procesada antes del cambio de escala: sus colores no coinciden exactamente con la leyenda. Pulsa «Buscar imágenes nuevas» para verla con la escala actual.</p>}
+          {!mapOverlay && !ndviLayer.loading && <p className="av-foot"><Info size={14} />No hay imagen para esta fecha (probablemente por nubes); se muestra solo el contorno.</p>}
         </article>
 
         <article className="card nv-summary">

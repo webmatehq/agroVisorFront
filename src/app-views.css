@@ -181,3 +181,14 @@
 @media (prefers-reduced-motion: reduce) {
   .av-spin, .av-skeleton { animation: none; }
 }
+
+/* ---------- Painted NDVI layer ---------- */
+.parcel-map-shell { position: relative; }
+.map-probe { position: absolute; z-index: 500; transform: translate(14px, -50%); pointer-events: none; padding: 6px 10px; border-radius: 10px; background: rgba(13, 31, 25, .9); color: #fff; font-size: 13px; font-weight: 650; white-space: nowrap; font-variant-numeric: tabular-nums; box-shadow: var(--shadow-sm); }
+.nv-legend { display: grid; gap: 6px; }
+.nv-legend-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
+.av-tabs-sm button { min-height: 30px; padding: 0 12px; font-size: 13px; }
+.nv-legend-ticks { position: relative; height: 16px; font-size: 12px; color: var(--ink-3); }
+.nv-legend-ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.nv-legend-ticks span:first-child { transform: none; }
+.nv-legend-ticks span:last-child { transform: translateX(-100%); }
