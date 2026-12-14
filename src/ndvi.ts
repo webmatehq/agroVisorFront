@@ -1,50 +1,125 @@
 /**
- * NDVI painting: one palette for the map, the legend and the vigor classes, and a renderer that turns the
- * raw per-pixel NDVI values (PNG: band 1 = (ndvi + 1) * 127.5, alpha = valid) into the map overlay.
+ * Satellite index painting: per index, one palette for the map, the legend and the classes, and a renderer that turns
+ * the raw per-pixel values (RGBA PNG: R = NDVI, G = NDMI, B = NDRE, each (v + 1) * 127.5; alpha = valid) into the
+ * map overlay. Observations processed before NDMI/NDRE existed have a grey PNG (all channels = NDVI) and no `indices`.
  */
 
-/** Plain-language vigor classes. Boundaries 0.2 / 0.4 / 0.6 / 0.8; each colour is the palette at the class centre. */
-export const classes = [
-  { key: 'bare', label: 'Suelo o vegetación escasa', short: 'Escasa', from: -1, to: 0.2, color: '#a4143c' },
-  { key: 'low', label: 'Vigor bajo', short: 'Bajo', from: 0.2, to: 0.4, color: '#ffa21c' },
-  { key: 'mid', label: 'Vigor moderado', short: 'Moderado', from: 0.4, to: 0.6, color: '#c4d600' },
-  { key: 'high', label: 'Vigor alto', short: 'Alto', from: 0.6, to: 0.8, color: '#2fae6a' },
-  { key: 'top', label: 'Vigor muy alto', short: 'Muy alto', from: 0.8, to: 1.01, color: '#00734f' },
-];
-export const classOf = (v: number) => classes.find(c => v >= c.from && v < c.to) || classes[classes.length - 1];
+export type IndexKey = 'ndvi' | 'ndmi' | 'ndre';
+export type IndexClass = { key: string; label: string; short: string; from: number; to: number; color: string };
+type RGB = [number, number, number];
 
-/** Absolute palette stops: the class colours at the class centres. */
-const STOPS: [number, [number, number, number]][] = [
-  [0.1, [0xa4, 0x14, 0x3c]], [0.3, [0xff, 0xa2, 0x1c]], [0.5, [0xc4, 0xd6, 0x00]], [0.7, [0x2f, 0xae, 0x6a]], [0.9, [0x00, 0x73, 0x4f]],
-];
-export const ABS_MIN = STOPS[0][0], ABS_MAX = STOPS[STOPS.length - 1][0];
+export type IndexDef = {
+  key: IndexKey; name: string; topic: string; channel: 0 | 1 | 2;
+  /** Class boundaries are multiples of 0.1 so the 0.1-wide histogram bins fall entirely inside one class. */
+  classes: IndexClass[];
+  /** Palette stops at the class centres; also the absolute colour scale. */
+  stops: [number, RGB][];
+  /** Y range of the evolution chart and its gridlines. */
+  chart: { lo: number; hi: number; ticks: number[] };
+  low: string; high: string; note: string; formula: string;
+};
 
-function ramp(t: number): [number, number, number] {
+const hex = (h: string): RGB => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+/** Stops at the class centres; the open-ended first and last classes get a centre one step beyond their inner neighbour. */
+function make(d: Omit<IndexDef, 'stops'>): IndexDef {
+  const c = d.classes, n = c.length;
+  const centre = (i: number) => i === 0 ? 2 * c[0].to - (c[1].from + c[1].to) / 2 : i === n - 1 ? 2 * c[n - 1].from - (c[n - 2].from + c[n - 2].to) / 2 : (c[i].from + c[i].to) / 2;
+  return { ...d, stops: c.map((k, i) => [centre(i), hex(k.color)] as [number, RGB]) };
+}
+
+const VIGOR = ['#a4143c', '#ffa21c', '#c4d600', '#2fae6a', '#00734f'];
+
+export const INDICES: Record<IndexKey, IndexDef> = {
+  ndvi: make({
+    key: 'ndvi', name: 'NDVI', topic: 'Vigor', channel: 0,
+    classes: [
+      { key: 'bare', label: 'Suelo o vegetación escasa', short: 'Escasa', from: -1, to: 0.2, color: VIGOR[0] },
+      { key: 'low', label: 'Vigor bajo', short: 'Bajo', from: 0.2, to: 0.4, color: VIGOR[1] },
+      { key: 'mid', label: 'Vigor moderado', short: 'Moderado', from: 0.4, to: 0.6, color: VIGOR[2] },
+      { key: 'high', label: 'Vigor alto', short: 'Alto', from: 0.6, to: 0.8, color: VIGOR[3] },
+      { key: 'top', label: 'Vigor muy alto', short: 'Muy alto', from: 0.8, to: 1.01, color: VIGOR[4] },
+    ],
+    chart: { lo: 0, hi: 1, ticks: [0, 0.2, 0.4, 0.6, 0.8, 1] },
+    low: 'Menos vigor', high: 'Más vigor',
+    note: 'Orientativo: el NDVI mide el verdor, no la causa. Usa las zonas de menor vigor para decidir dónde revisar en campo.',
+    formula: 'NDVI = (infrarrojo cercano − rojo) / (infrarrojo cercano + rojo), con las bandas B08 y B04 de Sentinel-2 L2A. En vegetación muy densa el índice puede saturarse.',
+  }),
+  ndmi: make({
+    key: 'ndmi', name: 'NDMI', topic: 'Humedad', channel: 1,
+    classes: [
+      { key: 'dry', label: 'Muy seco o suelo desnudo', short: 'Muy seco', from: -1, to: -0.2, color: '#8c510a' },
+      { key: 'stress', label: 'Estrés hídrico alto', short: 'Estrés', from: -0.2, to: 0, color: '#d8b365' },
+      { key: 'mid', label: 'Humedad moderada', short: 'Moderada', from: 0, to: 0.2, color: '#9ecae1' },
+      { key: 'good', label: 'Buena humedad', short: 'Buena', from: 0.2, to: 0.4, color: '#4292c6' },
+      { key: 'high', label: 'Humedad alta', short: 'Alta', from: 0.4, to: 1.01, color: '#08519c' },
+    ],
+    chart: { lo: -0.4, hi: 0.6, ticks: [-0.4, -0.2, 0, 0.2, 0.4, 0.6] },
+    low: 'Más seco', high: 'Más húmedo',
+    note: 'Orientativo: el NDMI mide el agua en las hojas, no en el suelo. Valores bajos con buen NDVI pueden indicar falta de riego; compruébalo en campo.',
+    formula: 'NDMI = (infrarrojo cercano − infrarrojo de onda corta) / (infrarrojo cercano + infrarrojo de onda corta), con las bandas B08 y B11 de Sentinel-2 L2A. B11 tiene 20 m de resolución, así que el mapa es algo menos detallado que el de NDVI.',
+  }),
+  ndre: make({
+    key: 'ndre', name: 'NDRE', topic: 'Clorofila', channel: 2,
+    classes: [
+      { key: 'bare', label: 'Suelo o cultivo incipiente', short: 'Incipiente', from: -1, to: 0.2, color: VIGOR[0] },
+      { key: 'low', label: 'Clorofila baja', short: 'Baja', from: 0.2, to: 0.3, color: VIGOR[1] },
+      { key: 'mid', label: 'Clorofila moderada', short: 'Moderada', from: 0.3, to: 0.4, color: VIGOR[2] },
+      { key: 'high', label: 'Clorofila alta', short: 'Alta', from: 0.4, to: 0.5, color: VIGOR[3] },
+      { key: 'top', label: 'Clorofila muy alta', short: 'Muy alta', from: 0.5, to: 1.01, color: VIGOR[4] },
+    ],
+    chart: { lo: 0, hi: 0.7, ticks: [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7] },
+    low: 'Menos clorofila', high: 'Más clorofila',
+    note: 'Orientativo: el NDRE sigue distinguiendo zonas cuando el cultivo es denso y el NDVI se satura. Sirve para detectar falta de nitrógeno; compruébalo en campo.',
+    formula: 'NDRE = (infrarrojo cercano − borde rojo) / (infrarrojo cercano + borde rojo), con las bandas B08 y B05 de Sentinel-2 L2A. B05 tiene 20 m de resolución, así que el mapa es algo menos detallado que el de NDVI.',
+  }),
+};
+
+/** Back-compat: NDVI classes (used by the overview cards). */
+export const classes = INDICES.ndvi.classes;
+export const classOfIndex = (def: IndexDef, v: number) => def.classes.find(c => v >= c.from && v < c.to) || def.classes[def.classes.length - 1];
+export const classOf = (v: number) => classOfIndex(INDICES.ndvi, v);
+
+/** Summary statistics of one index for one observation (NDVI from its columns, the others from `indices`). */
+export type IndexStats = { mean: number | null; min: number | null; max: number | null; median: number | null; stddev: number | null; histogram: { low: number; high: number; count: number }[] | null };
+export function statsOf(o: any, key: IndexKey): IndexStats | null {
+  if (!o) return null;
+  if (key === 'ndvi') return { mean: o.ndvi_mean ?? null, min: o.ndvi_min ?? null, max: o.ndvi_max ?? null, median: o.ndvi_median ?? null, stddev: o.ndvi_stddev ?? null, histogram: o.ndvi_histogram ?? null };
+  return o.indices?.[key] ?? null;
+}
+/** Whether this observation's values PNG carries this index (older ones only carry NDVI). */
+export const hasIndex = (o: any, key: IndexKey) => key === 'ndvi' || !!o?.indices?.[key];
+
+function ramp(stops: [number, RGB][], t: number): RGB {
   // t in 0..1 across the stop list
-  const x = Math.max(0, Math.min(1, t)) * (STOPS.length - 1);
-  const i = Math.min(STOPS.length - 2, Math.floor(x)), f = x - i;
-  const a = STOPS[i][1], b = STOPS[i + 1][1];
+  const x = Math.max(0, Math.min(1, t)) * (stops.length - 1);
+  const i = Math.min(stops.length - 2, Math.floor(x)), f = x - i;
+  const a = stops[i][1], b = stops[i + 1][1];
   return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
 }
 export type Scale = { mode: 'absolute' | 'relative'; lo: number; hi: number };
-export const colorFor = (v: number, scale: Scale) => ramp((v - scale.lo) / Math.max(1e-6, scale.hi - scale.lo));
+export const absoluteScale = (def: IndexDef): Scale => ({ mode: 'absolute', lo: def.stops[0][0], hi: def.stops[def.stops.length - 1][0] });
+export const colorFor = (def: IndexDef, v: number, scale: Scale) => ramp(def.stops, (v - scale.lo) / Math.max(1e-6, scale.hi - scale.lo));
 /** CSS gradient matching the map, for legends. */
-export const legendGradient = `linear-gradient(90deg, ${STOPS.map(([, c], i) => `rgb(${c.join(',')}) ${(i / (STOPS.length - 1)) * 100}%`).join(', ')})`;
+export const legendGradient = (def: IndexDef) => `linear-gradient(90deg, ${def.stops.map(([, c], i) => `rgb(${c.join(',')}) ${(i / (def.stops.length - 1)) * 100}%`).join(', ')})`;
 
 export type Grid = { w: number; h: number; values: Float32Array }; // NaN = no valid pixel
 
-/** Decodes the raw-values PNG. Requires a CORS-enabled URL (Supabase signed URLs are). */
-export async function loadGrid(url: string): Promise<Grid> {
+/** Decodes the raw-values PNG into one grid per channel. Requires a CORS-enabled URL (Supabase signed URLs are). */
+export async function loadGrids(url: string): Promise<[Grid, Grid, Grid]> {
   const res = await fetch(url);
-  if (!res.ok) throw new Error('No se pudo descargar la capa NDVI');
+  if (!res.ok) throw new Error('No se pudo descargar la capa del índice');
   const bitmap = await createImageBitmap(await res.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
   const c = document.createElement('canvas'); c.width = bitmap.width; c.height = bitmap.height;
   const ctx = c.getContext('2d', { willReadFrequently: true })!;
   ctx.drawImage(bitmap, 0, 0);
   const px = ctx.getImageData(0, 0, c.width, c.height).data;
-  const values = new Float32Array(c.width * c.height);
-  for (let i = 0; i < values.length; i++) values[i] = px[i * 4 + 3] > 127 ? px[i * 4] / 127.5 - 1 : NaN;
-  return { w: c.width, h: c.height, values };
+  const n = c.width * c.height;
+  const grids = [0, 1, 2].map(() => ({ w: c.width, h: c.height, values: new Float32Array(n) })) as [Grid, Grid, Grid];
+  for (let i = 0; i < n; i++) {
+    const ok = px[i * 4 + 3] > 127;
+    for (let ch = 0; ch < 3; ch++) grids[ch].values[i] = ok ? px[i * 4 + ch] / 127.5 - 1 : NaN;
+  }
+  return grids;
 }
 
 /** Robust range (2nd–98th percentile) of the valid pixels, for the relative scale. */
@@ -61,9 +136,9 @@ type Bounds = [number, number, number, number]; // lon/lat: x1, y1, x2, y2
 
 /**
  * Paints the grid into a data URL: values are interpolated bilinearly between real pixel centres (never extrapolated
- * into cloud gaps), coloured with the palette, and clipped exactly to the parcel outline.
+ * into cloud gaps), coloured with the index palette, and clipped exactly to the parcel outline.
  */
-export function paintGrid(grid: Grid, bounds: Bounds, geometry: any, scale: Scale): string {
+export function paintGrid(def: IndexDef, grid: Grid, bounds: Bounds, geometry: any, scale: Scale): string {
   const { w, h, values } = grid;
   const s = Math.max(1, Math.min(96, Math.ceil(640 / Math.max(w, h))));
   const W = w * s, H = h * s;
@@ -86,7 +161,7 @@ export function paintGrid(grid: Grid, bounds: Bounds, geometry: any, scale: Scal
       if (Number.isNaN(near) && wsum < 0.25) continue;
       if (wsum === 0) continue;
       const v = sum / wsum;
-      const [r, g, b] = colorFor(v, scale);
+      const [r, g, b] = colorFor(def, v, scale);
       const o = (py * W + px) * 4;
       img.data[o] = r; img.data[o + 1] = g; img.data[o + 2] = b; img.data[o + 3] = 255;
     }
@@ -108,7 +183,7 @@ export function paintGrid(grid: Grid, bounds: Bounds, geometry: any, scale: Scal
   return c.toDataURL('image/png');
 }
 
-/** NDVI of the real pixel under a map point, or null outside the data. */
+/** Value of the real pixel under a map point, or null outside the data. */
 export function valueAt(grid: Grid, bounds: Bounds, lat: number, lng: number) {
   const [x1, y1, x2, y2] = bounds;
   if (lng < x1 || lng > x2 || lat < y1 || lat > y2) return null;

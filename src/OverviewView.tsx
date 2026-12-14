@@ -5,7 +5,7 @@ import { api, list } from './api';
 import { ParcelMap } from './Map';
 import { ArrowRight, Info, NotebookSymbol, TrendDown, TrendUp } from './Icons';
 import { dateLabel, n3, quality, usable } from './NdviView';
-import { classOf, legendGradient } from './ndvi';
+import { INDICES, classOf, legendGradient } from './ndvi';
 import { useNdviLayer } from './useNdviLayer';
 import { weatherKind, workWindow, type Day } from './WeatherView';
 
@@ -104,7 +104,7 @@ export function OverviewView({ farm, parcel }: { farm?: any; parcel?: any }) {
           <span className="av-label">{obs ? `Imagen del ${dateLabel(obs.from_date, true)}` : 'Sin imagen del satélite'}</span>
         </div>
         <ParcelMap geometry={parcel.geometry_geojson} overlay={mapOverlay} probe={layer === 'ndvi' ? ndviLayer.probe : undefined} />
-        {layer === 'ndvi' && mapOverlay && <div className="nv-legend"><span className="nv-ramp" style={{ background: legendGradient }} /><span className="nv-legend-labels"><span>Menos vigor</span><span>Más vigor</span></span></div>}
+        {layer === 'ndvi' && mapOverlay && <div className="nv-legend"><span className="nv-ramp" style={{ background: legendGradient(INDICES.ndvi) }} /><span className="nv-legend-labels"><span>Menos vigor</span><span>Más vigor</span></span></div>}
       </article>
 
       <article className="card ov-side">
