@@ -94,7 +94,8 @@
 
 /* ---------- NDVI ---------- */
 .nv-top { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); gap: 20px; align-items: start; }
-.nv-map { padding: 16px; display: grid; gap: 12px; }
+/* minmax(0, 1fr): wide children (tabs, legend) must scroll or wrap inside the card, never widen it. */
+.nv-map { padding: 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .nv-map-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .nv-map .map, .nv-map .leaflet-container { border-radius: 12px; min-height: 420px; }
 .nv-legend { display: grid; gap: 4px; }
@@ -177,6 +178,9 @@
   .av-head-actions .av-tabs { flex: 1; min-width: 0; }
   .av-tabs { width: 100%; overflow-x: auto; }
   .av-tabs button { flex: 1; white-space: nowrap; }
+  .av-head-actions .av-tabs button { padding: 4px 6px; font-size: 13px; line-height: 1.2; white-space: normal; }
+  .nv-map-head .av-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .nv-map-head .av-tabs button { min-height: 40px; padding: 0 6px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .av-spin, .av-skeleton { animation: none; }

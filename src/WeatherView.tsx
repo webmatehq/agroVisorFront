@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { api } from './api';
+import { parcelWeather } from './weather';
 import { Cloud, CloudSun, Drizzle, Droplet, Fog, Info, Rain, Refresh, Snow, Storm, Sun, Wind } from './Icons';
 
 export type Day = { date: string; max?: number; min?: number; rain?: number; prob?: number; code?: number; wind?: number };
@@ -48,7 +48,7 @@ export function WeatherView({ parcel, parcelName }: { parcel: string; parcelName
   const [period, setPeriod] = useState(0);
   const r = useQuery({
     queryKey: ['weather', parcel, period],
-    queryFn: () => api(`/parcels/${parcel}/weather?past_days=${period}`),
+    queryFn: () => parcelWeather(parcel, period),
     enabled: !!parcel,
   });
   if (!parcel) return <section className="card av-empty">Selecciona una parcela en la barra superior para ver su meteorología.</section>;
@@ -88,7 +88,7 @@ export function WeatherView({ parcel, parcelName }: { parcel: string; parcelName
     {r.error ? <p role="alert" className="error">{(r.error as Error).message}</p> : null}
     {r.data?.status === 'stale' && <p className="av-note av-note-warn" role="status"><Info size={16} />El proveedor no respondió; se muestran los últimos datos guardados{updated ? ` (${updated})` : ''}.</p>}
 
-    {r.isPending ? <div className="av-skeleton" aria-busy="true" aria-label="Consultando la previsión" /> : !days.length ? (
+    {r.isPending ? <div className="av-skeleton" aria-busy="true" aria-label="Consultando la previsión" /> : r.error && !days.length ? null : !days.length ? (
       <section className="card av-empty">No hay datos meteorológicos para este período. Prueba a volver a consultar en unos minutos.</section>
     ) : period === 0 ? <>
       <div className="av-now-row">

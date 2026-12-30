@@ -9,6 +9,7 @@ import { INDICES, classOf, legendGradient } from './ndvi';
 import { useNdviLayer } from './useNdviLayer';
 import { useNdviJob } from './useNdviJob';
 import { weatherKind, workWindow, type Day } from './WeatherView';
+import { parcelWeather } from './weather';
 
 export const laborLabels: Record<string, string> = {
   irrigation: 'Riego', fertilization: 'Fertilización', treatment: 'Fumigación / tratamiento',
@@ -23,7 +24,7 @@ export function OverviewView({ farm, parcel }: { farm?: any; parcel?: any }) {
   const id = parcel?.id;
   const ndvi = useQuery({ queryKey: ['dashboard-ndvi', id], queryFn: () => api(`/parcels/${id}/ndvi`), enabled: !!id });
   const { busy } = useNdviJob(id, ndvi.data?.job);
-  const weather = useQuery({ queryKey: ['weather', id, 0], queryFn: () => api(`/parcels/${id}/weather?past_days=0`), enabled: !!id });
+  const weather = useQuery({ queryKey: ['weather', id, 0], queryFn: () => parcelWeather(id, 0), enabled: !!id });
   const events = useQuery({ queryKey: ['dashboard-events', id], queryFn: () => api(`/events?parcel_id=${id}&limit=4`), enabled: !!id });
   const observationsAll = list(ndvi.data);
   const firstUsable = observationsAll.find(usable);
