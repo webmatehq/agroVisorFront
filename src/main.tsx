@@ -617,7 +617,7 @@ function ParcelEditor({
         <ol className="fm-steps">
           <li>Pulsa <b>Dibujar contorno</b> en el mapa.</li>
           <li>Haz clic en cada esquina de la parcela.</li>
-          <li>Ponle un nombre y pulsa <b>Crear parcela</b>. La superficie se calcula sola.</li>
+          <li>Ponle un nombre y pulsa <b>Crear parcela</b>. La superficie se calcula sola y la búsqueda de imágenes del satélite empieza al guardar.</li>
         </ol>
       )}
       <ParcelMap
@@ -631,7 +631,7 @@ function ParcelEditor({
           {coordinates && <div><dt>Ubicación</dt><dd><a href={`https://maps.google.com/?q=${Number(coordinates.latitude).toFixed(6)},${Number(coordinates.longitude).toFixed(6)}`} target="_blank" rel="noreferrer">{Number(coordinates.latitude).toFixed(5)}, {Number(coordinates.longitude).toFixed(5)}</a></dd></div>}
         </dl>
       )}
-      {geometry && <p className="av-note">Contorno modificado. Guarda para recalcular la superficie y la ubicación.</p>}
+      {geometry && <p className="av-note">Contorno modificado. Guarda para recalcular la superficie y la ubicación, y volver a leer las imágenes del satélite.</p>}
       {writable && (
         <SaveForm
           key={String(edit) + parcel?.id}

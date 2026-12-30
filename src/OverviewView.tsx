@@ -7,6 +7,7 @@ import { ArrowRight, Info, NotebookSymbol, TrendDown, TrendUp } from './Icons';
 import { dateLabel, n3, quality, usable } from './NdviView';
 import { INDICES, classOf, legendGradient } from './ndvi';
 import { useNdviLayer } from './useNdviLayer';
+import { useNdviJob } from './useNdviJob';
 import { weatherKind, workWindow, type Day } from './WeatherView';
 
 export const laborLabels: Record<string, string> = {
@@ -21,6 +22,7 @@ export function OverviewView({ farm, parcel }: { farm?: any; parcel?: any }) {
   const [layer, setLayer] = useState<'ndvi' | 'rgb'>('ndvi');
   const id = parcel?.id;
   const ndvi = useQuery({ queryKey: ['dashboard-ndvi', id], queryFn: () => api(`/parcels/${id}/ndvi`), enabled: !!id });
+  const { busy } = useNdviJob(id, ndvi.data?.job);
   const weather = useQuery({ queryKey: ['weather', id, 0], queryFn: () => api(`/parcels/${id}/weather?past_days=0`), enabled: !!id });
   const events = useQuery({ queryKey: ['dashboard-events', id], queryFn: () => api(`/events?parcel_id=${id}&limit=4`), enabled: !!id });
   const observationsAll = list(ndvi.data);
@@ -70,7 +72,7 @@ export function OverviewView({ farm, parcel }: { farm?: any; parcel?: any }) {
             {delta != null && Math.abs(delta) >= 0.02 ? <>{delta > 0 ? <TrendUp size={14} /> : <TrendDown size={14} />} {delta > 0 ? '+' : '−'}{n3(Math.abs(delta))} · </> : delta != null ? 'Estable · ' : ''}
             Imagen del {dateLabel(obs.from_date)}{obs.quality !== 'valid' ? ` (${quality[obs.quality]?.label.toLowerCase()})` : ''}
           </span>
-        </> : <><strong className="ov-big ov-none">Sin imágenes</strong><span className="ov-muted">Busca imágenes del satélite en Desarrollo.</span></>}
+        </> : busy ? <><strong className="ov-big ov-none">Buscando imágenes…</strong><span className="ov-muted">Suele tardar unos minutos. Aparecerán aquí solas.</span></> : <><strong className="ov-big ov-none">Sin imágenes</strong><span className="ov-muted">Busca imágenes del satélite en Desarrollo.</span></>}
         <span className="ov-go">Ver desarrollo <ArrowRight size={14} /></span>
       </NavLink>
 

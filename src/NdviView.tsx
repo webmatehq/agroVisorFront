@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { api, list } from './api';
 import { ParcelMap } from './Map';
 import { Info, Refresh, TrendDown, TrendUp } from './Icons';
 import { INDICES, classOfIndex, hasIndex, legendGradient, statsOf, type IndexDef, type IndexKey } from './ndvi';
 import { useNdviLayer } from './useNdviLayer';
+import { useNdviJob } from './useNdviJob';
 
 type Obs = {
   id: string; from_date: string; to_date: string; quality: string;
@@ -30,36 +31,24 @@ export const n3 = (v?: number | null) => (v == null ? '—' : Number(v).toLocale
 export function NdviView({ parcel, parcelName, geometry, latitude, writable }: {
   parcel: string; parcelName?: string; geometry: any; latitude?: number | null; writable: boolean;
 }) {
-  const q = useQueryClient();
   const [selected, setSelected] = useState('');
   const [layer, setLayer] = useState<'index' | 'rgb'>('index');
   const [index, setIndex] = useState<IndexKey>('ndvi');
   const def = INDICES[index];
   const [scaleMode, setScaleMode] = useState<'absolute' | 'relative'>('absolute');
-  const [jobId, setJobId] = useState('');
   const [error, setError] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
 
   const r = useQuery({ queryKey: ['ndvi', parcel], queryFn: () => api(`/parcels/${parcel}/ndvi`), enabled: !!parcel });
-  const job = useQuery({
-    queryKey: ['job', jobId], queryFn: () => api('/jobs/' + jobId), enabled: !!jobId,
-    refetchInterval: query => (['completed', 'failed', 'obsolete'].includes(query.state.data?.status) ? false : 5000),
-  });
-  useEffect(() => { setSelected(''); setJobId(''); setFromDate(''); setToDate(''); setError(''); }, [parcel]);
-  useEffect(() => {
-    if (job.data?.status === 'completed') {
-      q.invalidateQueries({ queryKey: ['ndvi', parcel] });
-      q.invalidateQueries({ queryKey: ['dashboard-ndvi', parcel] });
-    }
-  }, [job.data?.status, parcel, q]);
+  const { job, busy, follow } = useNdviJob(parcel, r.data?.job);
+  useEffect(() => { setSelected(''); setFromDate(''); setToDate(''); setError(''); }, [parcel]);
 
   const observations: Obs[] = list(r.data);
   const timeline = useMemo(() => [...observations].reverse(), [observations]);
   const latestUsable = observations.find(usable);
   const obs = observations.find(o => o.id === selected) || latestUsable || observations[0];
   const previous = obs ? observations.slice(observations.indexOf(obs) + 1).find(o => usableFor(o, index)) : undefined;
-  const busy = !!jobId && !['completed', 'failed', 'obsolete'].includes(job.data?.status);
   const ndviLayer = useNdviLayer(obs, geometry, scaleMode, index);
   const stats = statsOf(obs, index);
 
@@ -71,7 +60,7 @@ export function NdviView({ parcel, parcelName, geometry, latitude, writable }: {
       if (Boolean(fromDate) !== Boolean(toDate)) throw Error('Indica la fecha de inicio y la de fin, o deja ambas vacías.');
       if (fromDate && (fromDate > toDate || Date.parse(toDate) - Date.parse(fromDate) > 366 * 86400000)) throw Error('Elige un período válido de hasta un año.');
       const j = await api(`/parcels/${parcel}/ndvi/refresh`, 'POST', fromDate ? { from_date: fromDate, to_date: toDate } : {});
-      setJobId(j.id);
+      follow(j.id);
     } catch (e) { setError((e as Error).message); }
   };
 
@@ -124,8 +113,8 @@ export function NdviView({ parcel, parcelName, geometry, latitude, writable }: {
 
     {r.isPending ? <div className="av-skeleton" aria-busy="true" aria-label="Cargando observaciones" /> : !observations.length ? (
       <section className="card av-empty">
-        <h2>Aún no hay imágenes de esta parcela</h2>
-        <p>{writable ? 'Pulsa «Buscar imágenes nuevas» para descargar las observaciones de los últimos meses.' : 'Cuando se procesen las imágenes del satélite aparecerán aquí.'}</p>
+        <h2>{busy ? 'Buscando las imágenes de esta parcela…' : 'Aún no hay imágenes de esta parcela'}</h2>
+        <p>{busy ? 'Suele tardar unos minutos. Los mapas de vigor, humedad y clorofila aparecerán aquí solos.' : writable ? 'Pulsa «Buscar imágenes nuevas» para descargar las observaciones de los últimos meses.' : 'Cuando se procesen las imágenes del satélite aparecerán aquí.'}</p>
       </section>
     ) : <>
       <div className="nv-top">
