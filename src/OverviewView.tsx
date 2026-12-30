@@ -71,7 +71,7 @@ export function OverviewView({ farm, parcel }: { farm?: any; parcel?: any }) {
           <span className="nv-class"><i style={{ background: cls.color }} />{cls.label}</span>
           <span className="ov-muted">
             {delta != null && Math.abs(delta) >= 0.02 ? <>{delta > 0 ? <TrendUp size={14} /> : <TrendDown size={14} />} {delta > 0 ? '+' : '−'}{n3(Math.abs(delta))} · </> : delta != null ? 'Estable · ' : ''}
-            Imagen del {dateLabel(obs.from_date)}{obs.quality !== 'valid' ? ` (${quality[obs.quality]?.label.toLowerCase()})` : ''}
+            Imagen del {dateLabel(obs.from_date)}{obs.quality !== 'valid' ? ` (${quality[obs.quality]?.label.toLowerCase()})` : ''}{obs !== observations[0] ? '. Las más recientes están nubladas.' : ''}
           </span>
         </> : busy ? <><strong className="ov-big ov-none">Buscando imágenes…</strong><span className="ov-muted">Suele tardar unos minutos. Aparecerán aquí solas.</span></> : <><strong className="ov-big ov-none">Sin imágenes</strong><span className="ov-muted">Busca imágenes del satélite en Desarrollo.</span></>}
         <span className="ov-go">Ver desarrollo <ArrowRight size={14} /></span>

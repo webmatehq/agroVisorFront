@@ -47,7 +47,10 @@ export function NdviView({ parcel, parcelName, geometry, latitude, writable }: {
   const observations: Obs[] = list(r.data);
   const timeline = useMemo(() => [...observations].reverse(), [observations]);
   const latestUsable = observations.find(usable);
-  const obs = observations.find(o => o.id === selected) || latestUsable || observations[0];
+  // By default, the newest image that can show what is on screen: the chosen index, or any clear photo.
+  const latestShown = (layer === 'index' ? observations.find(o => usableFor(o, index)) : undefined) || latestUsable;
+  const picked = observations.find(o => o.id === selected);
+  const obs = picked || latestShown || observations[0];
   const previous = obs ? observations.slice(observations.indexOf(obs) + 1).find(o => usableFor(o, index)) : undefined;
   const ndviLayer = useNdviLayer(obs, geometry, scaleMode, index);
   const stats = statsOf(obs, index);
@@ -78,6 +81,16 @@ export function NdviView({ parcel, parcelName, geometry, latitude, writable }: {
   const prevMean = statsOf(previous, index)?.mean;
   const delta = mean != null && prevMean != null ? mean - Number(prevMean) : null;
   const missingNote = <p className="av-foot"><Info size={14} />Esta imagen se procesó antes de añadir el {def.name}. Para calcularlo, abre «Otro período», elige las fechas que quieras y pulsa «Buscar imágenes nuevas».</p>;
+  const searchingBack = busy && !!job.data?.to_date && job.data.to_date < new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+  const newer = !picked && obs ? observations.slice(0, observations.indexOf(obs)) : [];
+  const oldest = observations[observations.length - 1];
+  const searchNote = searchingBack
+    ? `Seguimos buscando hacia atrás una imagen clara. Ahora revisamos del ${dateLabel(job.data.from_date, true)} al ${dateLabel(job.data.to_date, true)}.`
+    : busy || picked || !obs ? ''
+    : !latestUsable ? `Ninguna imagen desde el ${dateLabel(oldest.from_date, true)} se ve bien por las nubes.`
+    : !newer.length ? ''
+    : newer.some(usable) ? `Las imágenes más recientes no tienen ${def.name} o están nubladas. Te mostramos la última que sí lo tiene: ${dateLabel(obs.from_date, true)}.`
+    : `Las imágenes más recientes están nubladas. Te mostramos la última que se ve bien: ${dateLabel(obs.from_date, true)}.`;
   const q8 = quality[obs?.quality || ''] || { label: '—', tone: 'caution' as const };
   const rgbOverlay = obs?.raster_url && obs?.bounds ? { url: obs.raster_url, bounds: [[obs.bounds[1], obs.bounds[0]], [obs.bounds[3], obs.bounds[2]]] } : undefined;
   const mapOverlay = layer === 'index' ? ndviLayer.overlay : rgbOverlay;
@@ -106,10 +119,12 @@ export function NdviView({ parcel, parcelName, geometry, latitude, writable }: {
 
     {(r.error || job.error || error) && <p role="alert" className="error">{error || ((r.error || job.error) as Error)?.message}</p>}
     {r.data?.configured === false && <p className="av-note av-note-warn"><Info size={16} />El servicio satelital no está configurado en el servidor.</p>}
-    {job.data && <p className={`av-note ${job.data.status === 'failed' ? 'av-note-warn' : ''}`} role="status"><Info size={16} />
+    {job.data && !searchingBack && <p className={`av-note ${job.data.status === 'failed' ? 'av-note-warn' : ''}`} role="status"><Info size={16} />
       {({ queued: 'Solicitud en cola: el procesamiento empezará en breve y puede tardar unos minutos.', processing: 'Descargando y procesando las imágenes del satélite…', completed: 'Listo: las observaciones se han actualizado.', failed: 'No se pudo completar la búsqueda de imágenes.', obsolete: 'El contorno de la parcela cambió; vuelve a buscar imágenes.' } as Record<string, string>)[job.data.status] || job.data.status}
       {job.data.last_error ? ` ${job.data.last_error}` : ''}
     </p>}
+
+    {searchNote && <p className="av-note" role="status"><Info size={16} />{searchNote}</p>}
 
     {r.isPending ? <div className="av-skeleton" aria-busy="true" aria-label="Cargando observaciones" /> : !observations.length ? (
       <section className="card av-empty">
