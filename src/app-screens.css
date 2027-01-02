@@ -143,3 +143,14 @@
   .nb-grid { grid-template-columns: minmax(0, 1fr); }
   .nb-dialog-actions .button { flex: 1; }
 }
+
+/* ---------- Sign out on phones ---------- */
+/* The demo stylesheet hides .top-right on phones; the apps screen is where people sign out, so it stays there. */
+@media (max-width: 820px) {
+  .module-topbar .top-right { display: flex; flex: none; }
+  .module-topbar .today { display: none; }
+  .module-topbar .logout-button { min-height: 44px; padding: 0 14px !important; font-size: 13px !important; }
+}
+@media (max-width: 370px) {
+  .module-topbar .user-label { display: none; }
+}
