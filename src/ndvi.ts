@@ -86,6 +86,36 @@ export function statsOf(o: any, key: IndexKey): IndexStats | null {
   if (key === 'ndvi') return { mean: o.ndvi_mean ?? null, min: o.ndvi_min ?? null, max: o.ndvi_max ?? null, median: o.ndvi_median ?? null, stddev: o.ndvi_stddev ?? null, histogram: o.ndvi_histogram ?? null };
   return o.indices?.[key] ?? null;
 }
+export type Share = { count: number; pct: number; ha: number | null };
+/** Surface per class from the histogram bins (0.1 wide; 0.2 on older observations, NDVI only). Hectares need the latitude. */
+export function distribution(def: IndexDef, stats: IndexStats | null, latitude?: number | null): (IndexClass & Share)[] {
+  const bins = Array.isArray(stats?.histogram) ? stats!.histogram! : [];
+  const total = bins.reduce((s, b) => s + (Number(b.count) || 0), 0);
+  // Statistics are computed on a 0.0001 degree grid.
+  const cellHa = latitude == null ? null : Math.pow(111320 * 0.0001, 2) * Math.cos(Number(latitude) * Math.PI / 180) / 10000;
+  return def.classes.map(c => {
+    // The provider's bin edges are off by up to 1e-6 (-0.2000002), hence the tolerance.
+    const count = bins.filter(b => Number(b.low) >= c.from - 1e-4 && Number(b.low) < c.to - 1e-4).reduce((s, b) => s + (Number(b.count) || 0), 0);
+    return { ...c, count, pct: total ? count / total * 100 : 0, ha: cellHa != null ? count * cellHa : null };
+  });
+}
+
+/** Traffic-light summary of the same surface: the two lowest classes need checking, the middle one watching. */
+export const HEALTH = [
+  { key: 'good', label: 'Bien', classes: [3, 4] },
+  { key: 'caution', label: 'A vigilar', classes: [2] },
+  { key: 'bad', label: 'Posibles problemas', classes: [0, 1] },
+] as const;
+export function healthOf(dist: (IndexClass & Share)[]) {
+  if (!dist.some(d => d.count > 0)) return null;
+  return HEALTH.map(h => {
+    const parts = h.classes.map(i => dist[i]);
+    return { ...h, count: parts.reduce((s, d) => s + d.count, 0), pct: parts.reduce((s, d) => s + d.pct, 0), ha: parts.some(d => d.ha == null) ? null : parts.reduce((s, d) => s + d.ha!, 0) };
+  });
+}
+export const pctLabel = (p: number) => (p > 0 && p < 1 ? '<1 %' : p > 99 && p < 100 ? '>99 %' : `${Math.round(p)} %`);
+export const haLabel = (ha: number) => `${ha > 0 && ha < 0.01 ? '<0,01' : `≈ ${ha.toLocaleString('es', { maximumFractionDigits: ha >= 100 ? 0 : 2 })}`} ha`;
+
 /** Whether this observation's values PNG carries this index (older ones only carry NDVI). */
 export const hasIndex = (o: any, key: IndexKey) => key === 'ndvi' || !!o?.indices?.[key];
 

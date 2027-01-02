@@ -5,7 +5,7 @@ import { api, list } from './api';
 import { ParcelMap } from './Map';
 import { ArrowRight, Info, NotebookSymbol, TrendDown, TrendUp } from './Icons';
 import { dateLabel, n3, quality, usable } from './NdviView';
-import { INDICES, classOf, legendGradient } from './ndvi';
+import { INDICES, classOf, distribution, haLabel, healthOf, legendGradient, pctLabel, statsOf } from './ndvi';
 import { useNdviLayer } from './useNdviLayer';
 import { useNdviJob } from './useNdviJob';
 import { weatherKind, workWindow, type Day } from './WeatherView';
@@ -38,6 +38,7 @@ export function OverviewView({ farm, parcel }: { farm?: any; parcel?: any }) {
   const mean = obs?.ndvi_mean != null ? Number(obs.ndvi_mean) : null;
   const cls = mean != null ? classOf(mean) : null;
   const delta = mean != null && prev?.ndvi_mean != null ? mean - Number(prev.ndvi_mean) : null;
+  const bad = healthOf(distribution(INDICES.ndvi, statsOf(obs, 'ndvi'), parcel?.latitude))?.find(h => h.key === 'bad');
   const rgbOverlay = obs?.raster_url && obs?.bounds ? { url: obs.raster_url, bounds: [[obs.bounds[1], obs.bounds[0]], [obs.bounds[3], obs.bounds[2]]] } : undefined;
   const mapOverlay = layer === 'ndvi' ? ndviLayer.overlay : rgbOverlay;
 
@@ -69,6 +70,7 @@ export function OverviewView({ farm, parcel }: { farm?: any; parcel?: any }) {
         {ndvi.isPending ? <span className="ov-muted">Cargando…</span> : mean != null && cls ? <>
           <strong className="ov-big">{n3(mean)}</strong>
           <span className="nv-class"><i style={{ background: cls.color }} />{cls.label}</span>
+          {bad && <span className="ov-line">{bad.pct > 0 ? <><b>{pctLabel(bad.pct)}</b> con posibles problemas{bad.ha != null ? ` (${haLabel(bad.ha)})` : ''}</> : 'Sin zonas con vigor bajo'}</span>}
           <span className="ov-muted">
             {delta != null && Math.abs(delta) >= 0.02 ? <>{delta > 0 ? <TrendUp size={14} /> : <TrendDown size={14} />} {delta > 0 ? '+' : '−'}{n3(Math.abs(delta))} · </> : delta != null ? 'Estable · ' : ''}
             Imagen del {dateLabel(obs.from_date)}{obs.quality !== 'valid' ? ` (${quality[obs.quality]?.label.toLowerCase()})` : ''}{obs !== observations[0] ? '. Las más recientes están nubladas.' : ''}

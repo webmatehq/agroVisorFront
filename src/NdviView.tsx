@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api, list } from './api';
 import { ParcelMap } from './Map';
 import { Info, Refresh, TrendDown, TrendUp } from './Icons';
-import { INDICES, classOfIndex, hasIndex, legendGradient, statsOf, type IndexDef, type IndexKey } from './ndvi';
+import { INDICES, classOfIndex, distribution, haLabel, hasIndex, healthOf, legendGradient, pctLabel, statsOf, type IndexDef, type IndexKey } from './ndvi';
 import { useNdviLayer } from './useNdviLayer';
 import { useNdviJob } from './useNdviJob';
 
@@ -67,14 +67,9 @@ export function NdviView({ parcel, parcelName, geometry, latitude, writable }: {
     } catch (e) { setError((e as Error).message); }
   };
 
-  // Distribution by class from the histogram bins (0.1 wide; 0.2 on older observations, NDVI only).
-  const bins = Array.isArray(stats?.histogram) ? stats!.histogram! : [];
-  const total = bins.reduce((s, b) => s + (Number(b.count) || 0), 0);
-  const cellHa = latitude == null ? null : Math.pow(111320 * 0.0001, 2) * Math.cos(Number(latitude) * Math.PI / 180) / 10000;
-  const dist = def.classes.map(c => {
-    const count = bins.filter(b => Number(b.low) >= c.from - 1e-9 && Number(b.low) < c.to - 1e-9).reduce((s, b) => s + (Number(b.count) || 0), 0);
-    return { ...c, count, pct: total ? count / total * 100 : 0, ha: cellHa != null ? count * cellHa : null };
-  });
+  const dist = distribution(def, stats, latitude);
+  const health = healthOf(dist);
+  const seen = obs?.valid_fraction != null ? Number(obs.valid_fraction) : 1;
 
   const mean = stats?.mean != null && obs?.quality !== 'no_data' ? Number(stats.mean) : null;
   const cls = mean != null ? classOfIndex(def, mean) : null;
@@ -171,8 +166,15 @@ export function NdviView({ parcel, parcelName, geometry, latitude, writable }: {
               {delta >= 0.02 ? <TrendUp size={16} /> : delta <= -0.02 ? <TrendDown size={16} /> : null}
               {Math.abs(delta) < 0.02 ? 'Estable' : `${delta > 0 ? '+' : '−'}${n3(Math.abs(delta))}`} respecto al {dateLabel(previous.from_date)}
             </p>}
-            {total > 0 && <div className="nv-dist">
-              <span className="av-label">Cómo se reparte la parcela</span>
+            {health && <div className="nv-dist">
+              <span className="av-label">Superficie según {def.topic.toLowerCase()}</span>
+              <div className="nv-health">
+                {health.map(h => <div key={h.key} className={h.key}><strong>{pctLabel(h.pct)}</strong><span>{h.label}</span>{h.ha != null && <small>{haLabel(h.ha)}</small>}</div>)}
+              </div>
+              {seen < 0.95 && <p className="av-foot"><Info size={14} />Calculado sobre el {Math.round(seen * 100)} % de la parcela que se ve sin nubes.</p>}
+            </div>}
+            {health && <div className="nv-dist">
+              <span className="av-label">Detalle por nivel</span>
               <div className="nv-stack" role="img" aria-label={dist.filter(d => d.pct >= 1).map(d => `${d.label} ${d.pct.toFixed(0)} %`).join(', ')}>
                 {dist.filter(d => d.pct > 0).map(d => <i key={d.key} style={{ width: `${d.pct}%`, background: d.color }} title={`${d.label}: ${d.pct.toFixed(0)} %`} />)}
               </div>
